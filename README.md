@@ -74,24 +74,26 @@ This application targets the **Delhi High Court** (https://delhihighcourt.nic.in
    npm run build
    ```
 
+
 ## 🔧 CAPTCHA Strategy
 
-### Current Approach: Manual CAPTCHA Resolution
+### Current Approach: Automated CAPTCHA Solving (Tesseract.js)
 
-The Delhi High Court website occasionally presents CAPTCHA challenges. Our current strategy:
+The Delhi High Court website occasionally presents image-based CAPTCHA challenges. The application now uses automated OCR (Tesseract.js) to solve these CAPTCHAs:
 
-1. **Detection**: The scraper detects when a CAPTCHA field is present
-2. **User Input**: Users can manually solve the CAPTCHA and enter the token in the form
+1. **Detection**: The scraper detects when a CAPTCHA image is present
+2. **OCR**: The CAPTCHA image is automatically recognized using Tesseract.js
 3. **Bypass Attempts**: 
    - Using realistic User-Agent headers
    - Implementing proper delays between requests
    - Session management to maintain state
 
+**Manual entry is no longer required in the frontend.**
+
 ### Alternative Strategies Considered:
 
-- **CAPTCHA Solving Services**: Integration with 2captcha or similar services (not implemented for demo)
-- **OCR Solutions**: Local CAPTCHA recognition using Tesseract.js
-- **Manual Intervention**: Current approach - user solves CAPTCHA manually
+- **CAPTCHA Solving Services**: Integration with 2captcha or similar services (can be added for more complex CAPTCHAs)
+- **Manual Intervention**: Previously required, now replaced by automated OCR
 
 ## 📁 Project Structure
 
@@ -117,11 +119,11 @@ Search for a case in Delhi High Court
 
 **Request Body:**
 ```json
+
 {
   "caseType": "W.P.(C)",
   "caseNumber": "12345",
-  "filingYear": "2024",
-  "captchaToken": "optional-captcha-token"
+  "filingYear": "2024"
 }
 ```
 
@@ -237,14 +239,14 @@ This application scrapes publicly available information from court websites. Ple
 
 ## 🐛 Known Issues & Limitations
 
-1. **CAPTCHA Dependency**: Manual CAPTCHA solving required when prompted
+1. **CAPTCHA Dependency**: Automated CAPTCHA solving (OCR) is used for image-based CAPTCHAs. If the OCR fails, the search may not succeed.
 2. **Site Changes**: Web scraping may break if court website layout changes
 3. **Network Dependency**: Requires stable internet connection for scraping
 4. **Rate Limits**: Court website may have its own rate limiting
 
 ## 🔄 Future Enhancements
 
-- [ ] Automated CAPTCHA solving integration
+- [x] Automated CAPTCHA solving integration (Tesseract.js)
 - [ ] Support for multiple court websites
 - [ ] Advanced case search filters
 - [ ] Case monitoring and notifications

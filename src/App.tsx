@@ -51,7 +51,7 @@ function App() {
   });
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<SearchResult | null>(null);
-  const [captchaToken, setCaptchaToken] = useState('');
+
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,7 +75,7 @@ function App() {
         },
         body: JSON.stringify({
           ...formData,
-          captchaToken
+
         }),
       });
 
@@ -88,7 +88,7 @@ function App() {
       });
     } finally {
       setLoading(false);
-      setCaptchaToken('');
+
     }
   };
 
@@ -182,22 +182,7 @@ function App() {
                 </div>
               </div>
 
-              <div>
-                <label htmlFor="captchaToken" className="block text-sm font-medium text-gray-700 mb-2">
-                  CAPTCHA Token (if required)
-                </label>
-                <input
-                  type="text"
-                  id="captchaToken"
-                  value={captchaToken}
-                  onChange={(e) => setCaptchaToken(e.target.value)}
-                  placeholder="Enter CAPTCHA token if prompted by the court website"
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-                />
-                <p className="text-xs text-gray-500 mt-1">
-                  If the court website shows a CAPTCHA, solve it manually and enter any required token here
-                </p>
-              </div>
+
 
               <button
                 type="submit"
@@ -221,7 +206,7 @@ function App() {
 
           {result && (
             <div className="bg-white rounded-xl shadow-lg p-6">
-              {result.success && result.data ? (
+              {(result.data && Object.keys(result.data).length > 0) ? (
                 <div className="space-y-6">
                   <div className="flex items-center gap-2 text-green-600">
                     <CheckCircle className="w-5 h-5" />
@@ -297,7 +282,9 @@ function App() {
                   <AlertCircle className="w-5 h-5" />
                   <div>
                     <h2 className="text-xl font-semibold">Error</h2>
-                    <p className="text-gray-600 mt-1">{result.error || result.message}</p>
+                    <p className="text-gray-600 mt-1">
+                      {result.error || result.message || (typeof result === 'string' ? result : 'No data found or unknown error.')}
+                    </p>
                   </div>
                 </div>
               )}
