@@ -1,24 +1,36 @@
+
+
 # Court Case Lookup - Delhi High Court
 
-A web application that allows users to search for case details from the Delhi High Court and view metadata, parties information, hearing dates, and download court orders/judgments.
+A web application that allows users to search for case details from the Delhi High Court, view metadata, parties information, hearing dates, and download court orders/judgments. Now features fully automated CAPTCHA handling, robust scraping, and a working PDF download proxy.
+
+## 🎥 Demo Video
+
+[![Demo Video](https://img.youtube.com/vi/y3yFfz5wJfk/0.jpg)](https://youtu.be/y3yFfz5wJfk)
+
+Watch the full demo of the working application here: [https://youtu.be/y3yFfz5wJfk](https://youtu.be/y3yFfz5wJfk)
 
 ## 🏛️ Court Target
 
 This application targets the **Delhi High Court** (https://delhihighcourt.nic.in/) case status portal.
 
+
 ## ✨ Features
 
 - Simple web form with case type dropdown, case number input, and filing year selection
 - Real-time case information fetching from Delhi High Court website
+- Automated CAPTCHA extraction and solving (no manual entry required)
+- Robust scraping logic that adapts to site changes and AJAX loading
 - Display of case metadata including:
   - Parties' names (Petitioner vs Respondent)
   - Filing date and next hearing dates
   - Case status
   - Orders and judgments with PDF download links
+- Working PDF download proxy for court documents (streams PDFs via backend)
 - SQLite database logging of all search queries and responses
 - Rate limiting and security measures
 - Error handling for invalid case numbers and site downtime
-- PDF download proxy for court documents
+
 
 ## 🛠️ Tech Stack
 
@@ -75,25 +87,16 @@ This application targets the **Delhi High Court** (https://delhihighcourt.nic.in
    ```
 
 
-## 🔧 CAPTCHA Strategy
 
-### Current Approach: Automated CAPTCHA Solving (Tesseract.js)
+## 🔧 CAPTCHA & Scraping Improvements
 
-The Delhi High Court website occasionally presents image-based CAPTCHA challenges. The application now uses automated OCR (Tesseract.js) to solve these CAPTCHAs:
-
-1. **Detection**: The scraper detects when a CAPTCHA image is present
-2. **OCR**: The CAPTCHA image is automatically recognized using Tesseract.js
-3. **Bypass Attempts**: 
-   - Using realistic User-Agent headers
-   - Implementing proper delays between requests
-   - Session management to maintain state
+- **Automated CAPTCHA Extraction**: The backend now extracts the CAPTCHA code directly from the DOM (no image/OCR required for text-based CAPTCHAs).
+- **No Manual Entry**: The frontend never asks for CAPTCHA input.
+- **Robust Selectors**: All selectors and scraping logic have been updated to match the real Delhi High Court site, including AJAX-loaded results.
+- **Error Handling**: Improved error messages for missing/invalid data, and defensive checks for table structure.
+- **Order Extraction**: Orders are now returned as an array of objects with `{ date, title, pdfUrl }` for frontend compatibility.
 
 **Manual entry is no longer required in the frontend.**
-
-### Alternative Strategies Considered:
-
-- **CAPTCHA Solving Services**: Integration with 2captcha or similar services (can be added for more complex CAPTCHAs)
-- **Manual Intervention**: Previously required, now replaced by automated OCR
 
 ## 📁 Project Structure
 
@@ -155,8 +158,9 @@ Search for a case in Delhi High Court
 }
 ```
 
+
 ### GET `/api/download-pdf?url=<pdf_url>`
-Download PDF documents from court website
+Download PDF documents from the court website. The backend now uses `axios` to robustly stream PDFs, forwarding user-agent headers for compatibility. This fixes previous issues with PDF downloads not working in browsers.
 
 ### GET `/api/health`
 Health check endpoint with system status
@@ -193,6 +197,7 @@ CREATE TABLE search_logs (
 
 ## 🧪 Testing
 
+
 ### Manual Testing Steps
 
 1. **Valid Case Search**:
@@ -200,14 +205,20 @@ CREATE TABLE search_logs (
    - Enter case number: "1234"
    - Select filing year: "2024"
    - Click "Search Case"
+   - Confirm that case details, parties, dates, and orders are displayed.
 
 2. **Invalid Case Search**:
-   - Enter non-existent case number
-   - Verify error handling
+   - Enter a non-existent case number
+   - Confirm that a user-friendly error is shown.
 
 3. **PDF Download**:
    - Search for a case with orders
-   - Click download button on any PDF link
+   - Click the download button on any PDF link
+   - The PDF should download and open correctly in your browser.
+
+4. **CAPTCHA Handling**:
+   - No manual CAPTCHA entry is ever required.
+   - Backend handles all CAPTCHA extraction and form filling automatically.
 
 ### Sample Environment Variables
 

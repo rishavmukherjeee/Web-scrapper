@@ -29,7 +29,7 @@ interface CaseData {
   filingDate: string;
   nextHearingDate: string;
   status: string;
-  orders: string[];
+  orders: Array<{ date: string; title: string; pdfUrl: string }>;
   lastUpdated: string;
 }
 
@@ -63,7 +63,7 @@ async function scrapeDelhiHighCourt(params: CaseSearchParams): Promise<CaseData>
     } catch {
       dropdownFound = false;
     }
-    let dropdownHtml = null;
+    let dropdownHtml: string | null = null;
     if (dropdownFound) {
       dropdownHtml = await page.$eval('#case_type', el => el.outerHTML).catch(() => null);
       console.log('[DEBUG] #case_type HTML:', dropdownHtml);
@@ -103,17 +103,23 @@ async function scrapeDelhiHighCourt(params: CaseSearchParams): Promise<CaseData>
     });
 
     await page.click('#search');
-    // Wait for the results table to have a non-empty row (not .dt-empty)
+    // Wait for a row where the first cell is '1' (S.No. = 1) and not .dt-empty
     await page.waitForFunction(() => {
       const table = document.querySelector('.table');
       if (!table) return false;
       const tbody = table.querySelector('tbody');
       if (!tbody) return false;
-      const rows = tbody.querySelectorAll('tr');
+      const rows = Array.from(tbody.querySelectorAll('tr')).filter(row => !row.classList.contains('dt-empty'));
       if (!rows.length) return false;
-      // Check if at least one row does NOT have class 'dt-empty'
-      return Array.from(rows).some(row => !row.classList.contains('dt-empty'));
+      // Check if any row's first cell is '1' (with null check)
+      return rows.some(row => {
+        const td = row.querySelector('td');
+        return td && td.textContent && td.textContent.trim() === '1';
+      });
     }, { timeout: 20000 });
+
+    // Add a short delay to ensure DOM is fully updated
+    await new Promise(res => setTimeout(res, 1000));
 
     const html = await page.content();
     const $ = cheerio.load(html);
@@ -121,13 +127,18 @@ async function scrapeDelhiHighCourt(params: CaseSearchParams): Promise<CaseData>
     const tableHtml = table.html();
     console.log('[DEBUG] Results table HTML:', tableHtml);
 
+    // Log all row HTMLs for debug
+    table.find('tbody tr').each((i, el) => {
+      console.log(`[DEBUG] Row ${i} HTML:`, $(el).html());
+    });
+
     // Check for 'No data available in table' or 'No Record Found'
     if (table.text().includes('No data available in table') || table.text().includes('No Record Found')) {
       throw new Error('No case found with the provided details');
     }
 
-    // Parse the first data row
-    const row = table.find('tbody tr').not('.dt-empty').first();
+    // Parse the first data row where S.No. = 1
+    const row = table.find('tbody tr').filter((i, el) => $(el).find('td').first().text().trim() === '1').first();
     const columns = row.find('td');
     // Defensive: check column count
     if (columns.length < 4) {
@@ -155,22 +166,22 @@ async function scrapeDelhiHighCourt(params: CaseSearchParams): Promise<CaseData>
     const statusMatch = caseNumberStatusHtml.match(/\[(.*?)\]/);
     const status = statusMatch ? statusMatch[1] : '';
 
-    // Extract orders link (if present)
-    let orders: string[] = [];
-    columns.eq(1).find('a').each((_, el) => {
-      const link = $(el).attr('href');
-      if (link) orders.push(link.startsWith('http') ? link : `https://delhihighcourt.nic.in${link}`);
-    });
 
-    // Extract parties
-    const partiesText = columns.eq(2).text().trim();
-    // Try to split by 'VS.' or 'Vs.'
+
+
+
+
+    // Extract parties (replace <br> with newlines, then split by VS.)
+    let partiesHtml = columns.eq(2).html() || '';
+    partiesHtml = partiesHtml.replace(/<br\s*\/?>/gi, '\n');
+    const partiesText = cheerio.load(`<div>${partiesHtml}</div>`)('div').text().replace(/\s+/g, ' ').trim();
+    // Try to split by 'VS.' or 'Vs.' (robust)
     let petitioner = '';
     let respondent = '';
-    const vsMatch = partiesText.match(/(.+)\s+VS?\.?\s+(.+)/i);
-    if (vsMatch) {
-      petitioner = vsMatch[1].trim();
-      respondent = vsMatch[2].trim();
+    const vsSplit = partiesText.split(/\bVS?\.?\b/i);
+    if (vsSplit.length === 2) {
+      petitioner = vsSplit[0].trim();
+      respondent = vsSplit[1].trim();
     } else {
       petitioner = partiesText;
     }
@@ -190,6 +201,22 @@ async function scrapeDelhiHighCourt(params: CaseSearchParams): Promise<CaseData>
       nextHearingDate = nextDateMatch[1].trim();
     }
     // No explicit filing date in this table, leave blank
+
+    // Extract orders as array of objects with title, date, pdfUrl (now lastUpdated is set)
+    let orders: Array<{ date: string; title: string; pdfUrl: string }> = [];
+    columns.eq(1).find('a').each((_, el) => {
+      const link = $(el).attr('href');
+      let title = $(el).text().trim() || 'Order';
+      // Only include real order links (with href and likely 'Orders' in text or href)
+      if (link && (title.toLowerCase().includes('order') || link.includes('/case-type-status-details/'))) {
+        let date = lastUpdated || '';
+        orders.push({
+          date,
+          title,
+          pdfUrl: link.startsWith('http') ? link : `https://delhihighcourt.nic.in${link}`
+        });
+      }
+    });
 
     console.log('[DEBUG] Extracted:', { petitioner, respondent, filingDate, nextHearingDate, status, orders, lastUpdated });
 
@@ -232,14 +259,41 @@ const caseStatusHandler = async (req, res) => {
 
   try {
     const caseData = await scrapeDelhiHighCourt({ caseType, caseNumber, filingYear });
-    return res.status(200).json(caseData);
+    return res.status(200).json({ success: true, data: caseData });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message || 'Something went wrong' });
+    return res.status(500).json({ success: false, error: error.message || 'Something went wrong' });
   }
 };
 
 app.post('/api/case-status', caseStatusHandler);
 app.post('/api/search-case', caseStatusHandler);
+
+
+
+import axios from 'axios';
+
+// Proxy PDF download endpoint
+app.get('/api/download-pdf', async (req, res) => {
+  const pdfUrl = req.query.url as string;
+  if (!pdfUrl || !pdfUrl.startsWith('http')) {
+    return res.status(400).json({ error: 'Invalid or missing PDF URL' });
+  }
+  try {
+    const response = await axios.get(pdfUrl, {
+      responseType: 'stream',
+      headers: {
+        'User-Agent': req.headers['user-agent'] || 'Mozilla/5.0',
+        'Accept': 'application/pdf',
+      },
+      maxRedirects: 5
+    });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename="order.pdf"');
+    response.data.pipe(res);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to download PDF' });
+  }
+});
 
 app.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);
